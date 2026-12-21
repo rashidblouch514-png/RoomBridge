@@ -6,16 +6,14 @@ import {
   RiSearchLine,
   RiHeart3Line,
   RiCalendarCheckLine,
-  RiGroupLine,
-  RiMessageLine,
   RiUserLine,
   RiHome4Line,
   RiAddLine,
-  RiFlagLine,
   RiLogoutBoxLine,
   RiMenuLine,
   RiCloseLine,
   RiMailLine,
+  RiFlagLine,
 } from "react-icons/ri";
 import authService from "../../../services/authService";
 import { logout } from "../../../redux/slices/authSlice";
@@ -31,14 +29,6 @@ const NAV_BY_ROLE = {
       icon: RiCalendarCheckLine,
       label: "My Requests",
     },
-    {
-      to: "/seeker/roommate-match",
-      icon: RiGroupLine,
-      label: "Roommate Match",
-    },
-    { to: "/seeker/messages", icon: RiMessageLine, label: "Messages" },
-    { to: "/seeker/reports", icon: RiFlagLine, label: "My Reports" },
-    { to: "/seeker/profile", icon: RiUserLine, label: "My Profile" },
   ],
   owner: [
     { to: "/owner/dashboard", icon: RiDashboardLine, label: "Dashboard" },
@@ -49,15 +39,11 @@ const NAV_BY_ROLE = {
       icon: RiCalendarCheckLine,
       label: "Booking Requests",
     },
-    { to: "/owner/messages", icon: RiMessageLine, label: "Messages" },
-    { to: "/owner/reports", icon: RiFlagLine, label: "My Reports" },
   ],
   admin: [
     { to: "/admin/dashboard", icon: RiDashboardLine, label: "Dashboard" },
-    { to: "/admin/users", icon: RiGroupLine, label: "Manage Users" },
-    { to: "/admin/listings", icon: RiHome4Line, label: "Manage Listings" },
+    { to: "/admin/users", icon: RiUserLine, label: "Manage Users" },
     { to: "/admin/bookings", icon: RiCalendarCheckLine, label: "Bookings" },
-    { to: "/admin/messages", icon: RiMessageLine, label: "Messages" },
     {
       to: "/admin/contact-messages",
       icon: RiMailLine,

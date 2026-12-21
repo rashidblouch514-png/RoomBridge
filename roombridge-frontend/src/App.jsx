@@ -11,8 +11,7 @@ import { setCredentials, setAuthChecked } from "./redux/slices/authSlice";
     Provider (main.jsx)
       └─ App
            └─ Router              ← BrowserRouter for SPA routing
-                └─ SocketProvider ← reads Redux auth state; must be INSIDE Router
-                     └─ AppRoutes ← all page routes
+                └─ AppRoutes ← all page routes
 
   SESSION PERSISTENCE:
   On mount, App calls getMe() which sends the httpOnly JWT cookie to the

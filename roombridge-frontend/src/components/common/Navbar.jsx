@@ -12,24 +12,19 @@ import {
   RiHome4Line,
   RiInformationLine,
   RiAddCircleLine,
-  RiMessageLine,
 } from "react-icons/ri";
 import toast from "react-hot-toast";
 import authService from "../../services/authService";
-import chatService from "../../services/chatService";
-import { useSocket } from "../../context/SocketContext";
 
 const Navbar = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated } = useSelector((s) => s.auth);
-  const { isConnected, on, off } = useSocket();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
   const profileRef = useRef(null);
 
   /* ── Scroll shadow ─────────────────────────────────────────── */
@@ -78,7 +73,7 @@ const Navbar = () => {
     }
     /*
       store.js rootReducer intercepts logout action and resets
-      ALL slices (booking, chat, listing, admin) — not just auth.
+      ALL slices (booking, listing, admin) — not just auth.
       So this one dispatch clears all stale user data.
     */
     dispatch(logout());
@@ -94,77 +89,10 @@ const Navbar = () => {
       admin: "/admin/dashboard",
     }[user?.role] ?? "/";
 
-  /* ── Messages link by role ──────────────────────────────────── */
-  const hasMessaging =
-    user?.role === "owner" || user?.role === "seeker" || user?.role === "admin";
-  const messagesLink =
-    user?.role === "owner"
-      ? "/owner/messages"
-      : user?.role === "seeker"
-        ? "/seeker/messages"
-        : "/admin/messages";
-  const effectiveUnreadCount =
-    isAuthenticated && hasMessaging ? unreadCount : 0;
-
-  /* ── Unread badge sync ───────────────────────────────────── */
-  const loadUnreadCount = useCallback(async () => {
-    if (!isAuthenticated || !hasMessaging) {
-      setUnreadCount(0);
-      return;
-    }
-
-    try {
-      const res = await chatService.getConversations();
-      const convs =
-        res.data?.conversations ||
-        res.conversations ||
-        (Array.isArray(res.data) ? res.data : []);
-
-      const total = convs.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
-      setUnreadCount(total);
-    } catch {
-      // Silent fallback; badge can refresh on next successful event.
-    }
-  }, [hasMessaging, isAuthenticated]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !hasMessaging) return;
-
-    const initialLoadTimer = window.setTimeout(() => {
-      loadUnreadCount();
-    }, 0);
-
-    const onFocus = () => loadUnreadCount();
-    window.addEventListener("focus", onFocus);
-
-    const handleIncoming = () => loadUnreadCount();
-    const handleRead = () => loadUnreadCount();
-
-    on("new_message_notification", handleIncoming);
-    on("new_message", handleIncoming);
-    on("messages_read", handleRead);
-
-    return () => {
-      window.clearTimeout(initialLoadTimer);
-      window.removeEventListener("focus", onFocus);
-      off("new_message_notification", handleIncoming);
-      off("new_message", handleIncoming);
-      off("messages_read", handleRead);
-    };
-  }, [
-    isAuthenticated,
-    hasMessaging,
-    loadUnreadCount,
-    on,
-    off,
-    location.pathname,
-  ]);
-
   /*
     Nav links are defined inside the component so the "Post a Room"
     link reacts to auth/role state. Guests go to /register, owners go to
     create listing, seekers get a tooltip ("become an owner first").
-    Using useMemo-equivalent pattern with stable references.
   */
   const NAV_LINKS = [
     { to: "/listings", label: "Browse Rooms", icon: RiHome4Line },
@@ -195,6 +123,9 @@ const Navbar = () => {
          ? "bg-primary text-white"
          : "text-text-secondary hover:text-primary hover:bg-background"
      }`;
+
+  // Suppress unused location warning — kept for potential active-link tracking
+  void location;
 
   return (
     <header
@@ -233,27 +164,6 @@ const Navbar = () => {
         <div className="hidden md:flex items-center gap-3">
           {isAuthenticated && user ? (
             <>
-              {/* Messages bell with unread badge */}
-              {hasMessaging && (
-                <Link
-                  to={messagesLink}
-                  className="relative p-2 rounded-lg text-text-secondary
-                           hover:text-primary hover:bg-background transition-colors"
-                  aria-label="Messages"
-                >
-                  <RiMessageLine className="text-xl" />
-                  {effectiveUnreadCount > 0 && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 w-4 h-4
-                                   bg-error text-white text-[9px] font-bold
-                                   rounded-full flex items-center justify-center"
-                    >
-                      {effectiveUnreadCount > 9 ? "9+" : effectiveUnreadCount}
-                    </span>
-                  )}
-                </Link>
-              )}
-
               {/* Avatar + profile dropdown */}
               <div className="relative" ref={profileRef}>
                 <button
@@ -329,13 +239,6 @@ const Navbar = () => {
                       >
                         {user.role}
                       </span>
-                      {/* Socket connection indicator */}
-                      {isConnected && (
-                        <span className="ml-2 inline-flex items-center gap-1 text-[10px] text-success">
-                          <span className="w-1.5 h-1.5 rounded-full bg-success inline-block" />
-                          online
-                        </span>
-                      )}
                     </div>
 
                     <div className="p-1" role="none">
@@ -360,29 +263,6 @@ const Navbar = () => {
                         >
                           <RiUserLine className="text-base text-secondary" /> My
                           Profile
-                        </Link>
-                      )}
-
-                      {hasMessaging && (
-                        <Link
-                          to={messagesLink}
-                          onClick={() => setProfileOpen(false)}
-                          role="menuitem"
-                          className="flex items-center gap-2 w-full px-3 py-2 text-sm
-                                   text-primary rounded-lg hover:bg-background transition-colors"
-                        >
-                          <RiMessageLine className="text-base text-secondary" />
-                          <span>Messages</span>
-                          {effectiveUnreadCount > 0 && (
-                            <span
-                              className="ml-auto bg-error text-white text-[10px]
-                                           font-bold px-1.5 py-0.5 rounded-full"
-                            >
-                              {effectiveUnreadCount > 99
-                                ? "99+"
-                                : effectiveUnreadCount}
-                            </span>
-                          )}
                         </Link>
                       )}
 
@@ -441,12 +321,6 @@ const Navbar = () => {
       </nav>
 
       {/* ── Mobile drawer ──────────────────────────────────────── */}
-      {/*
-        was using conditional rendering with {menuOpen && <div>}.
-        Changed to CSS visibility/opacity for smooth animation, but keeping
-        the conditional render approach for simplicity since animate-slide-up
-        handles the open animation. Added id for aria-controls reference.
-      */}
       {menuOpen && (
         <div
           id="mobile-menu"
@@ -504,28 +378,6 @@ const Navbar = () => {
                   >
                     <RiDashboardLine /> Dashboard
                   </Link>
-
-                  {hasMessaging && (
-                    <Link
-                      to={messagesLink}
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-3 py-3 min-h-11 text-sm font-medium
-                               text-primary hover:bg-background rounded-lg transition-colors"
-                    >
-                      <RiMessageLine />
-                      <span>Messages</span>
-                      {effectiveUnreadCount > 0 && (
-                        <span
-                          className="ml-auto bg-error text-white text-[10px]
-                                       font-bold px-1.5 py-0.5 rounded-full"
-                        >
-                          {effectiveUnreadCount > 99
-                            ? "99+"
-                            : effectiveUnreadCount}
-                        </span>
-                      )}
-                    </Link>
-                  )}
 
                   {user.role === "seeker" && (
                     <Link

@@ -5,9 +5,6 @@ import {
   RiDashboardLine,
   RiHeart3Line,
   RiCalendarCheckLine,
-  RiGroupLine,
-  RiMessageLine,
-  RiUserLine,
   RiLogoutBoxLine,
   RiHome4Line,
   RiArrowRightLine,
@@ -15,7 +12,6 @@ import {
   RiSearchLine,
   RiMenuLine,
   RiCloseLine,
-  RiFlagLine,
 } from "react-icons/ri";
 import bookingService from "../../services/bookingService";
 import listingService from "../../services/listingService";
@@ -115,14 +111,6 @@ const SeekerDashboard = () => {
     { to: "/listings", icon: RiSearchLine, label: "Browse Rooms" },
     { to: "/seeker/saved", icon: RiHeart3Line, label: "Saved Rooms" },
     { to: "/seeker/requests", icon: RiCalendarCheckLine, label: "My Requests" },
-    {
-      to: "/seeker/roommate-match",
-      icon: RiGroupLine,
-      label: "Roommate Match",
-    },
-    { to: "/seeker/messages", icon: RiMessageLine, label: "Messages" },
-    { to: "/seeker/reports", icon: RiFlagLine, label: "My Reports" },
-    { to: "/seeker/profile", icon: RiUserLine, label: "My Profile" },
   ];
 
   return (
@@ -287,7 +275,7 @@ const SeekerDashboard = () => {
                   to="/seeker/requests"
                 />
                 <StatCard
-                  icon={RiGroupLine}
+                  icon={RiHeart3Line}
                   label="Saved Rooms"
                   value={saved.length}
                   color="bg-secondary"

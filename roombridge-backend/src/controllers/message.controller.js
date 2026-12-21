@@ -1,6 +1,6 @@
 const Message = require("../models/Message.model");
 const User = require("../models/User.model");
-const { uploadToCloudinary } = require("../config/cloudinary");
+const { storeImage, removeImage } = require("../utils/imageStorage");
 const {
   successResponse,
   errorResponse,
@@ -149,6 +149,8 @@ const getMessages = async (req, res, next) => {
    POST /api/v1/messages
 ══════════════════════════════════════════════════════════ */
 const sendMessage = async (req, res, next) => {
+  let uploadedImage;
+  let messageSaved = false;
   try {
     const { receiverId, message: messageText, listingId } = req.body;
     const messageImage = req.file;
@@ -182,11 +184,11 @@ const sendMessage = async (req, res, next) => {
        but we need it synchronously here. */
     const conversationId = buildConversationId(req.user._id, receiverId);
 
-    let uploadedImage;
     if (messageImage) {
-      uploadedImage = await uploadToCloudinary(
+      uploadedImage = await storeImage(
         messageImage.buffer,
-        "roombridge/messages",
+        messageImage.mimetype,
+        "messages",
       );
     }
 
@@ -201,6 +203,7 @@ const sendMessage = async (req, res, next) => {
       conversationId, // pre-set to avoid relying solely on pre-save hook
       listing: listingId || undefined,
     });
+    messageSaved = true;
 
     const populated = await Message.findById(msg._id)
       .populate("sender", "name profilePhoto")
@@ -224,6 +227,11 @@ const sendMessage = async (req, res, next) => {
       message: populated,
     });
   } catch (err) {
+    if (uploadedImage && !messageSaved) {
+      await removeImage(uploadedImage.public_id).catch((cleanupError) =>
+        console.error("[Images] Failed to clean up message image:", cleanupError.message),
+      );
+    }
     next(err);
   }
 };

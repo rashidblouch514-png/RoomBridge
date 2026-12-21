@@ -1,10 +1,7 @@
 const User = require("../models/User.model");
 const Preference = require("../models/Preference.model");
 const ContactMessage = require("../models/ContactMessage.model");
-const {
-  uploadToCloudinary,
-  deleteFromCloudinary,
-} = require("../config/cloudinary");
+const { storeImage, removeImage } = require("../utils/imageStorage");
 const { successResponse, errorResponse } = require("../utils/apiResponse");
 const { calculateCompatibility } = require("../utils/compatibilityEngine");
 
@@ -151,6 +148,8 @@ const updateProfile = async (req, res, next) => {
    PUT /api/v1/users/profile/photo
 ══════════════════════════════════════════════════════════ */
 const updateProfilePhoto = async (req, res, next) => {
+  let newPhoto;
+  let photoSaved = false;
   try {
     if (!req.file) {
       return errorResponse(res, 400, "Please upload an image file.");
@@ -159,43 +158,40 @@ const updateProfilePhoto = async (req, res, next) => {
     const user = await User.findById(req.user._id).select("profilePhoto");
     if (!user) return errorResponse(res, 404, "User not found.");
 
-    /* ── Upload new photo FIRST, THEN delete old one ────────
-       Original deleted old photo BEFORE uploading new one.
-       If the upload fails, the user is left with NO profile photo.
-       Fix: upload first, delete old only on success. */
-    let newPhoto;
-    try {
-      newPhoto = await uploadToCloudinary(
-        req.file.buffer,
-        "roombridge/avatars",
-      );
-    } catch (uploadErr) {
-      return errorResponse(
-        res,
-        502,
-        `Photo upload failed: ${uploadErr.message}`,
-      );
-    }
-
-    /* Delete old photo from Cloudinary (non-fatal) */
-    if (user.profilePhoto?.public_id) {
-      deleteFromCloudinary(user.profilePhoto.public_id).catch((err) =>
-        console.error("[Cloudinary] Failed to delete old avatar:", err.message),
-      );
-    }
+    /* Save the replacement before changing the profile reference. */
+    newPhoto = await storeImage(req.file.buffer, req.file.mimetype, "avatars");
 
     /* Save new photo — use findByIdAndUpdate to avoid pre-save hook */
-    await User.findByIdAndUpdate(req.user._id, {
+    const updatedUser = await User.findByIdAndUpdate(req.user._id, {
       $set: {
         "profilePhoto.url": newPhoto.url,
         "profilePhoto.public_id": newPhoto.public_id,
       },
     });
+    if (!updatedUser) {
+      await removeImage(newPhoto.public_id);
+      newPhoto = null;
+      return errorResponse(res, 404, "User not found.");
+    }
+    photoSaved = true;
+
+    if (user.profilePhoto?.public_id) {
+      try {
+        await removeImage(user.profilePhoto.public_id);
+      } catch (err) {
+        console.error("[Images] Failed to remove old avatar:", err.message);
+      }
+    }
 
     return successResponse(res, 200, "Profile photo updated successfully.", {
       profilePhoto: newPhoto,
     });
   } catch (err) {
+    if (newPhoto && !photoSaved) {
+      await removeImage(newPhoto.public_id).catch((cleanupError) =>
+        console.error("[Images] Failed to clean up new avatar:", cleanupError.message),
+      );
+    }
     next(err);
   }
 };
@@ -213,15 +209,16 @@ const removeProfilePhoto = async (req, res, next) => {
       return errorResponse(res, 400, "No profile photo to remove.");
     }
 
-    /* Delete from Cloudinary */
-    await deleteFromCloudinary(user.profilePhoto.public_id).catch((err) =>
-      console.error("[Cloudinary] Failed to delete avatar:", err.message),
-    );
-
     /* Clear photo from user document */
     await User.findByIdAndUpdate(req.user._id, {
       $set: { "profilePhoto.url": "", "profilePhoto.public_id": "" },
     });
+
+    try {
+      await removeImage(user.profilePhoto.public_id);
+    } catch (err) {
+      console.error("[Images] Failed to remove avatar:", err.message);
+    }
 
     return successResponse(res, 200, "Profile photo removed successfully.");
   } catch (err) {

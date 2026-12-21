@@ -13,10 +13,7 @@ import {
   RiUserLine,
   RiLogoutBoxLine,
   RiDashboardLine,
-  RiMessageLine,
-  RiSettings3Line,
   RiMenuLine,
-  RiFlagLine,
 } from "react-icons/ri";
 import listingService from "../../services/listingService";
 import bookingService from "../../services/bookingService";
@@ -125,9 +122,6 @@ const OwnerDashboard = () => {
       icon: RiCalendarCheckLine,
       label: "Booking Requests",
     },
-    { to: "/owner/messages", icon: RiMessageLine, label: "Messages" },
-    { to: "/owner/reports", icon: RiFlagLine, label: "My Reports" },
-    { to: "/owner/profile", icon: RiSettings3Line, label: "My Profile" },
   ];
 
   return (

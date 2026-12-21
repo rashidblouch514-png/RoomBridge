@@ -37,6 +37,15 @@ const REASON_LABELS = {
   other: "Other",
 };
 
+const REASON_BADGES = {
+  spam: "bg-amber-50 text-amber-800 border-amber-200/60",
+  scam: "bg-red-50 text-red-800 border-red-200/60",
+  harassment: "bg-purple-50 text-purple-800 border-purple-200/60",
+  fake: "bg-orange-50 text-orange-800 border-orange-200/60",
+  inappropriate: "bg-pink-50 text-pink-800 border-pink-200/60",
+  other: "bg-slate-50 text-slate-800 border-slate-200/60",
+};
+
 /* ── Avatar helper ───────────────────────────────────────── */
 const Avatar = ({ user, size = "sm" }) => {
   const sz = size === "sm" ? "w-8 h-8 text-xs" : "w-10 h-10 text-sm";
@@ -245,18 +254,6 @@ const Reports = () => {
 
   const pendingCount = reports.filter((r) => r.status === "pending").length;
 
-  const getTargetLink = (report) => {
-    if (report?.reportedUser) {
-      const q = report.reportedUser.email || report.reportedUser.name || "";
-      return `/admin/users?search=${encodeURIComponent(q)}`;
-    }
-    if (report?.reportedListing) {
-      const q = report.reportedListing.title || "";
-      return `/admin/listings?search=${encodeURIComponent(q)}`;
-    }
-    return null;
-  };
-
   return (
     <RoleDashboardLayout
       role="admin"
@@ -314,12 +311,12 @@ const Reports = () => {
         ) : (
           <div className="bg-white rounded-card border border-border shadow-card overflow-hidden">
             {/* Table header */}
-            <div className="grid grid-cols-[1fr_1fr_120px_100px_120px] gap-0 border-b border-border bg-background px-4 py-3">
+            <div className="grid grid-cols-[1.2fr_1.4fr_110px_100px_280px] gap-4 border-b border-border bg-background px-4 py-3">
               <div className="text-xs font-semibold text-text-secondary uppercase">
                 Reporter
               </div>
               <div className="text-xs font-semibold text-text-secondary uppercase">
-                Reported
+                Reported Item
               </div>
               <div className="text-xs font-semibold text-text-secondary uppercase">
                 Reason
@@ -337,14 +334,13 @@ const Reports = () => {
                 const isExpanded = expandedId === r._id;
                 const canAct =
                   r.status !== "resolved" && r.status !== "dismissed";
-                const targetLink = getTargetLink(r);
                 return (
                   <div
                     key={r._id}
                     className="hover:bg-background/30 transition-colors"
                   >
                     {/* Main row */}
-                    <div className="grid grid-cols-[1fr_1fr_120px_100px_120px] gap-0 items-center px-4 py-4">
+                    <div className="grid grid-cols-[1.2fr_1.4fr_110px_100px_280px] gap-4 items-center px-4 py-4">
                       {/* Reporter */}
                       <div className="flex items-center gap-2 min-w-0">
                         <Avatar user={r.reporter} />
@@ -364,9 +360,15 @@ const Reports = () => {
                           <>
                             <Avatar user={r.reportedUser} />
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-primary truncate">
+                              <a
+                                href={`/admin/users?search=${encodeURIComponent(r.reportedUser.email || r.reportedUser.name || "")}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-sm font-semibold text-primary hover:text-secondary hover:underline transition-colors block truncate"
+                                title="Open user details in dashboard"
+                              >
                                 {r.reportedUser.name}
-                              </p>
+                              </a>
                               <p className="text-xs text-text-secondary">
                                 User
                               </p>
@@ -374,23 +376,34 @@ const Reports = () => {
                           </>
                         ) : r.reportedListing ? (
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-8 h-8 rounded bg-background border border-border flex items-center justify-center shrink-0">
-                              <RiHome4Line className="text-primary text-sm" />
-                            </div>
+                            {r.reportedListing.photos?.[0]?.url ? (
+                              <img
+                                src={r.reportedListing.photos[0].url}
+                                alt={r.reportedListing.title}
+                                className="w-11 h-11 object-cover rounded-lg border border-border shadow-sm shrink-0"
+                              />
+                            ) : (
+                              <div className="w-11 h-11 rounded-lg bg-background border border-border flex items-center justify-center shrink-0">
+                                <RiHome4Line className="text-primary text-sm" />
+                              </div>
+                            )}
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-primary truncate">
+                              <a
+                                href={`/listings/${r.reportedListing._id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-sm font-semibold text-primary hover:text-secondary hover:underline transition-colors block truncate"
+                                title="Open public listing in new tab"
+                              >
                                 {r.reportedListing.title}
-                              </p>
+                              </a>
                               <p className="text-xs text-text-secondary">
                                 {r.reportedListing.city} · PKR{" "}
                                 {(r.reportedListing.rent || 0).toLocaleString()}
                               </p>
                               {r.reportedListing.owner?.name && (
-                                <p className="text-xs text-text-secondary truncate">
+                                <p className="text-[10px] text-text-secondary truncate">
                                   Owner: {r.reportedListing.owner.name}
-                                  {r.reportedListing.owner?.email
-                                    ? ` (${r.reportedListing.owner.email})`
-                                    : ""}
                                 </p>
                               )}
                             </div>
@@ -403,40 +416,69 @@ const Reports = () => {
                       </div>
 
                       {/* Reason */}
-                      <div className="text-sm text-primary">
-                        {REASON_LABELS[r.reason] || r.reason || "—"}
+                      <div>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${REASON_BADGES[r.reason] || REASON_BADGES.other}`}>
+                          {REASON_LABELS[r.reason] || r.reason || "—"}
+                        </span>
                       </div>
 
                       {/* Status */}
                       <div>
                         <span
-                          className={`text-xs font-medium px-2.5 py-1 rounded-full border capitalize
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border capitalize
                                           ${STATUS_BADGE[r.status] || ""}`}
                         >
+                          {r.status === "pending" && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse shrink-0" />
+                          )}
+                          {r.status === "reviewed" && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                          )}
+                          {r.status === "resolved" && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
+                          )}
+                          {r.status === "dismissed" && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-text-secondary shrink-0" />
+                          )}
                           {r.status}
                         </span>
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center justify-end gap-1.5">
-                        {targetLink && (
-                          <Link
-                            to={targetLink}
-                            title="Open target profile"
-                            className="flex items-center gap-1 px-2 py-1.5 rounded-btn text-xs
-                                       border border-border text-text-secondary hover:text-primary hover:bg-background
-                                       transition-colors"
+                      <div className="flex items-center justify-end gap-2">
+                        {r.reportedListing && (
+                          <a
+                            href={`/listings/${r.reportedListing._id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="View Listing Details (Opens in New Tab)"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-btn text-xs font-semibold
+                                       bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-white
+                                       transition-all duration-200 shrink-0"
                           >
-                            <RiExternalLinkLine className="text-sm" /> Target
-                          </Link>
+                            <RiExternalLinkLine className="text-sm" /> View Room
+                          </a>
+                        )}
+                        {r.reportedUser && (
+                          <a
+                            href={`/admin/users?search=${encodeURIComponent(r.reportedUser.email || r.reportedUser.name || "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="View User details (Opens in New Tab)"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-btn text-xs font-semibold
+                                       bg-secondary/10 text-secondary border border-secondary/20 hover:bg-secondary hover:text-white
+                                       transition-all duration-200 shrink-0"
+                          >
+                            <RiExternalLinkLine className="text-sm" /> View User
+                          </a>
                         )}
                         <button
                           onClick={() =>
                             setExpandedId(isExpanded ? null : r._id)
                           }
                           title="View details"
-                          className="p-1.5 rounded text-text-secondary hover:text-primary hover:bg-background
-                                     border border-border transition-colors"
+                          className="p-1.5 rounded-btn text-text-secondary hover:text-primary hover:bg-background
+                                     border border-border transition-colors duration-200 shrink-0"
                         >
                           <RiEyeLine className="text-sm" />
                         </button>
@@ -444,8 +486,8 @@ const Reports = () => {
                           <button
                             onClick={() => setSelectedReport(r)}
                             title="Take action"
-                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-btn text-xs
-                                       bg-primary text-white hover:bg-secondary transition-colors"
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-btn text-xs font-bold
+                                       bg-primary text-white hover:bg-secondary transition-colors duration-200 shrink-0"
                           >
                             Act
                           </button>
@@ -454,25 +496,18 @@ const Reports = () => {
                           onClick={() => handleDeleteReport(r._id)}
                           disabled={deletingId === r._id}
                           title="Delete report"
-                          className="flex items-center gap-1 px-2 py-1.5 rounded-btn text-xs
-                                       bg-error/10 text-error border border-error/20
-                                       hover:bg-error hover:text-white transition-colors disabled:opacity-60"
+                          className="flex items-center justify-center p-2 rounded-btn text-xs
+                                     bg-error/10 text-error border border-error/20
+                                     hover:bg-error hover:text-white transition-colors duration-200 disabled:opacity-60 shrink-0"
                         >
                           {deletingId === r._id ? (
                             <RiLoader4Line className="animate-spin text-sm" />
                           ) : (
                             <RiDeleteBinLine className="text-sm" />
                           )}
-                          Delete
                         </button>
-                        {!canAct && (
-                          <span className="text-xs text-text-secondary italic capitalize">
-                            {r.status}
-                          </span>
-                        )}
                       </div>
                     </div>
-
                     {/* Expanded detail row */}
                     {isExpanded && (
                       <div className="px-4 pb-4 bg-background/50 border-t border-border">

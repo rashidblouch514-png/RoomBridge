@@ -47,7 +47,7 @@ router.put("/profile", protect, updateProfile);
 
 /**
  * @route   PUT /api/v1/users/profile/photo
- * @desc    Upload or replace profile photo (deletes old Cloudinary image first)
+ * @desc    Upload or replace profile photo
  * @access  Protected
  * NOTE: Must be defined BEFORE DELETE /profile/photo to avoid route ambiguity
  */
@@ -60,7 +60,7 @@ router.put(
 
 /**
  * @route   DELETE /api/v1/users/profile/photo
- * @desc    Remove profile photo from Cloudinary and clear from user doc
+ * @desc    Remove profile photo and clear it from the user document
  * @access  Protected
  */
 router.delete("/profile/photo", protect, removeProfilePhoto);

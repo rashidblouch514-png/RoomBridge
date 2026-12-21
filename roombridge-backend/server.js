@@ -22,10 +22,11 @@ const httpServer = http.createServer(app);
 /* ── Boot sequence ──────────────────────────────────────── */
 const startServer = async () => {
   try {
-    // 1. Connect to MongoDB FIRST before attaching socket
+    // 1. Connect to MongoDB
     await connectDB();
 
-    // 2. Attach Socket.io AFTER DB is confirmed
+    // 2. Attach Socket.IO only after the database connection succeeds.
+    // Message controllers emit real-time events through this shared server.
     initSocket(httpServer);
 
     // 3. Start listening

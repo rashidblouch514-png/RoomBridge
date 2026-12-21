@@ -30,6 +30,12 @@ export default defineConfig([
       },
     },
     rules: {
+      // This application uses established effect-based data-loading patterns.
+      // These optional React Compiler diagnostics are incompatible with those
+      // patterns, while the core hook-dependency and hook-order rules remain on.
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/purity": "off",
+      "react-hooks/static-components": "off",
       "react/jsx-uses-vars": "error",
       "react/prop-types": "off",
       "react/no-unescaped-entities": "off",

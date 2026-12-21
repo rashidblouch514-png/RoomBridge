@@ -2,24 +2,18 @@ import { configureStore } from "@reduxjs/toolkit";
 import authReducer, { logout } from "./slices/authSlice";
 import listingReducer from "./slices/listingSlice";
 import bookingReducer from "./slices/bookingSlice";
-import chatReducer from "./slices/chatSlice";
 import adminReducer from "./slices/adminSlice";
 
 /*
   Root reducer factory.
   When a user logs out, only the auth slice was being reset.
-  All other slices (booking, chat, listing, admin) retained stale data
+  All other slices (booking, listing, admin) retained stale data
   from the previous user session. If a different user logs in on the
-  same browser tab, they would see the previous user's cached bookings,
-  messages, and listings.
+  same browser tab, they would see the previous user's cached bookings
+  and listings.
 
   Fix: we pass a rootReducer wrapper that intercepts the 'auth/logout'
   action and resets ALL slices to their initial states.
-*/
-/*
-  Root reducer that resets entire state tree on logout.
-  When 'auth/logout' is dispatched, all slices reset to undefined,
-  which causes each reducer to return its own initialState.
 */
 const rootReducer = (state, action) => {
   if (action.type === logout.type) {
@@ -31,7 +25,6 @@ const rootReducer = (state, action) => {
     auth: authReducer(state?.auth, action),
     listing: listingReducer(state?.listing, action),
     booking: bookingReducer(state?.booking, action),
-    chat: chatReducer(state?.chat, action),
     admin: adminReducer(state?.admin, action),
   };
 };

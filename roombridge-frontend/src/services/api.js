@@ -1,5 +1,7 @@
 import axios from "axios";
 import { API_BASE_URL } from "../utils/constants";
+import { store } from "../redux/store";
+import { logout } from "../redux/slices/authSlice";
 
 /** Shared axios instance — sends httpOnly JWT cookie with every request */
 const api = axios.create({
@@ -43,14 +45,8 @@ api.interceptors.response.use(
       !isAuthRoute &&
       !window.location.pathname.includes("/login")
     ) {
-      import("../redux/store").then(({ store }) => {
-        import("../redux/slices/authSlice").then(({ logout }) => {
-          store.dispatch(logout());
-          setTimeout(() => {
-            window.location.href = "/login";
-          }, 100);
-        });
-      });
+      store.dispatch(logout());
+      window.location.assign("/login");
     }
 
     if (!error.message) error.message = message;

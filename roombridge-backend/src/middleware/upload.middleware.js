@@ -8,7 +8,7 @@ const ALLOWED_MIME_TYPES = [
 ];
 const MAX_FILE_SIZE_MB = 5;
 
-/* ── Memory storage (buffer → Cloudinary stream) ─────── */
+/* ── Memory storage before local image persistence ───── */
 const storage = multer.memoryStorage();
 
 /* ── File type filter ────────────────────────────────── */

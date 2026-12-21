@@ -1,10 +1,7 @@
 const Listing = require("../models/Listing.model");
 const Booking = require("../models/Booking.model");
 const User = require("../models/User.model");
-const {
-  uploadToCloudinary,
-  deleteFromCloudinary,
-} = require("../config/cloudinary");
+const { storeImage, removeImage } = require("../utils/imageStorage");
 const {
   successResponse,
   errorResponse,
@@ -275,25 +272,17 @@ const getListingById = async (req, res, next) => {
    POST /api/v1/listings
 ══════════════════════════════════════════════════════════ */
 const createListing = async (req, res, next) => {
+  const photosToCleanup = [];
   try {
     /* ── Require at least one photo ──────────────────────── */
     if (!req.files || req.files.length === 0) {
       return errorResponse(res, 400, "At least one photo is required.");
     }
 
-    /* ── Upload photos to Cloudinary in parallel ─────────── */
-    let photos;
-    try {
-      photos = await Promise.all(
-        req.files.map((file) =>
-          uploadToCloudinary(file.buffer, "roombridge/listings"),
-        ),
-      );
-    } catch (uploadErr) {
-      return errorResponse(
-        res,
-        502,
-        `Photo upload failed: ${uploadErr.message}`,
+    /* ── Save photos to local storage ─────────────────────── */
+    for (const file of req.files) {
+      photosToCleanup.push(
+        await storeImage(file.buffer, file.mimetype, "listings"),
       );
     }
 
@@ -333,7 +322,7 @@ const createListing = async (req, res, next) => {
       genderPreference: genderPreference || "any",
       availableFrom,
       furnished: furnished === "true" || furnished === true,
-      photos,
+      photos: photosToCleanup,
       features:
         parsedAmenities !== null
           ? parsedAmenities
@@ -343,16 +332,20 @@ const createListing = async (req, res, next) => {
       nearbyPlaces: Array.isArray(parsedNearby) ? parsedNearby : [],
       roommatePreferences: parsedRoommate,
       owner: req.user._id,
-      status: "pending", // always start as pending until admin approves
+      status: "active", // go live immediately — no admin approval required
     });
+    photosToCleanup.length = 0;
 
     return successResponse(
       res,
       201,
-      "Listing created successfully. It will be reviewed by an admin before going live.",
+      "Listing created successfully. Your listing is now live.",
       { listing: withAmenities(listing.toObject()) },
     );
   } catch (err) {
+    await Promise.allSettled(
+      photosToCleanup.map((photo) => removeImage(photo.public_id)),
+    );
     next(err);
   }
 };
@@ -362,6 +355,7 @@ const createListing = async (req, res, next) => {
    PUT /api/v1/listings/:id
 ══════════════════════════════════════════════════════════ */
 const updateListing = async (req, res, next) => {
+  const newPhotosToCleanup = [];
   try {
     const listing = await Listing.findById(req.params.id);
 
@@ -372,15 +366,6 @@ const updateListing = async (req, res, next) => {
     /* Ownership check */
     if (listing.owner.toString() !== req.user._id.toString()) {
       return errorResponse(res, 403, "You can only update your own listings.");
-    }
-
-    /* Cannot edit a listing that is under review */
-    if (listing.status === "pending") {
-      return errorResponse(
-        res,
-        400,
-        "This listing is currently under review and cannot be edited.",
-      );
     }
 
     const {
@@ -401,16 +386,12 @@ const updateListing = async (req, res, next) => {
       removePhotos,
     } = req.body;
 
-    /* ── Step 1: Remove old photos from Cloudinary FIRST ────
+    /* ── Step 1: Remove old photos from the listing FIRST ───
        Photo count check was done BEFORE removing old photos.
        Example: 6 existing, remove 2, add 2 → check fired "6+2=8 > 6" → rejected.
        Correct order: remove first, THEN check, THEN add. */
     let toRemove = parseJSON(removePhotos, []);
     if (Array.isArray(toRemove) && toRemove.length > 0) {
-      /* Delete from Cloudinary (non-fatal — log errors but continue) */
-      await Promise.allSettled(
-        toRemove.map((pid) => deleteFromCloudinary(pid)),
-      );
       /* Remove from in-memory array */
       listing.photos = listing.photos.filter(
         (p) => !toRemove.includes(p.public_id),
@@ -428,26 +409,26 @@ const updateListing = async (req, res, next) => {
         );
       }
 
-      /* ── Step 3: Upload new photos ─────────────────────── */
-      let newPhotos;
-      try {
-        newPhotos = await Promise.all(
-          req.files.map((f) =>
-            uploadToCloudinary(f.buffer, "roombridge/listings"),
-          ),
+      /* ── Step 3: Save new photos locally ───────────────── */
+      const newPhotos = [];
+      for (const file of req.files) {
+        const photo = await storeImage(
+          file.buffer,
+          file.mimetype,
+          "listings",
         );
-      } catch (uploadErr) {
-        return errorResponse(
-          res,
-          502,
-          `Photo upload failed: ${uploadErr.message}`,
-        );
+        newPhotos.push(photo);
+        newPhotosToCleanup.push(photo);
       }
       listing.photos.push(...newPhotos);
     }
 
     /* Ensure at least 1 photo remains */
     if (listing.photos.length === 0) {
+      await Promise.allSettled(
+        newPhotosToCleanup.map((photo) => removeImage(photo.public_id)),
+      );
+      newPhotosToCleanup.length = 0;
       return errorResponse(res, 400, "A listing must have at least one photo.");
     }
 
@@ -482,17 +463,32 @@ const updateListing = async (req, res, next) => {
     if (pRoommate !== null && typeof pRoommate === "object")
       listing.roommatePreferences = pRoommate;
 
-    /* Re-submit for admin review after any edit */
-    listing.status = "pending";
+    /* Keep the listing active after editing */
+    if (listing.status !== "rejected" && listing.status !== "inactive") {
+      listing.status = "active";
+    }
     await listing.save();
+    newPhotosToCleanup.length = 0;
+
+    if (Array.isArray(toRemove) && toRemove.length > 0) {
+      const results = await Promise.allSettled(toRemove.map(removeImage));
+      results.forEach((result) => {
+        if (result.status === "rejected") {
+          console.error("[Images] Failed to remove listing photo:", result.reason.message);
+        }
+      });
+    }
 
     return successResponse(
       res,
       200,
-      "Listing updated successfully. It has been re-submitted for admin review.",
+      "Listing updated successfully.",
       { listing: withAmenities(listing.toObject()) },
     );
   } catch (err) {
+    await Promise.allSettled(
+      newPhotosToCleanup.map((photo) => removeImage(photo.public_id)),
+    );
     next(err);
   }
 };
@@ -520,14 +516,6 @@ const deleteListing = async (req, res, next) => {
       );
     }
 
-    /* ── Delete all Cloudinary photos ────────────────────── */
-    if (listing.photos && listing.photos.length > 0) {
-      /* Use allSettled — don't fail the delete if Cloudinary is slow/down */
-      await Promise.allSettled(
-        listing.photos.map((p) => deleteFromCloudinary(p.public_id)),
-      );
-    }
-
     /* ── Notify seekers with active bookings, then cancel ───
        was using Booking.deleteMany — erased booking history.
        Now set to 'cancelled' + notify seekers so they know the listing
@@ -552,6 +540,15 @@ const deleteListing = async (req, res, next) => {
 
     /* Delete the listing document */
     await listing.deleteOne();
+
+    const results = await Promise.allSettled(
+      (listing.photos || []).map((photo) => removeImage(photo.public_id)),
+    );
+    results.forEach((result) => {
+      if (result.status === "rejected") {
+        console.error("[Images] Failed to remove listing photo:", result.reason.message);
+      }
+    });
 
     return successResponse(res, 200, "Listing deleted successfully.");
   } catch (err) {

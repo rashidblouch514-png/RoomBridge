@@ -1,10 +1,10 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
-  useCallback,
 } from "react";
 import { io } from "socket.io-client";
 import { useSelector } from "react-redux";
@@ -19,109 +19,60 @@ export const SocketProvider = ({ children }) => {
   const { user, isAuthenticated } = useSelector((state) => state.auth);
   const socketRef = useRef(null);
   const [isConnected, setIsConnected] = useState(false);
-
-  /*
-    Dependency was [isAuthenticated, user] — every time the user
-    object reference changed (e.g. after Redux updateUser dispatch), the
-    socket disconnected and reconnected unnecessarily.
-    Fix: use user?._id as the dependency. The socket only needs to reconnect
-    if the actual user identity changes (different user logged in).
-  */
   const userId = user?._id;
 
   useEffect(() => {
-    /* Disconnect if logged out */
     if (!isAuthenticated || !userId) {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
-      return;
+      socketRef.current?.disconnect();
+      socketRef.current = null;
+      return undefined;
     }
 
-    /* Avoid creating a duplicate socket if one already exists for this user */
-    if (socketRef.current?.connected) return;
-
-    /* Strip /api/v1 suffix to get the server root URL for Socket.io */
     const socketUrl = API_BASE_URL.replace(/\/api(\/v\d+)?$/, "");
-
     const socket = io(socketUrl, {
       withCredentials: true,
       transports: ["websocket", "polling"],
-      autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 5,
       reconnectionDelay: 1000,
     });
-
     socketRef.current = socket;
 
-    socket.on("connect", () => {
+    const announceOnline = () => {
       setIsConnected(true);
-      /* Join personal room — backend registers userId as online and joins user's personal room */
       socket.emit("user_online", userId);
-    });
+    };
+    const markDisconnected = () => setIsConnected(false);
 
-    socket.on("disconnect", (reason) => {
-      setIsConnected(false);
-      /* If server closed the connection intentionally, don't auto-reconnect */
-      if (reason === "io server disconnect") {
-        socket.connect();
-      }
-    });
-
-    socket.on("connect_error", (err) => {
-      console.warn("[Socket] Connection error:", err.message);
-      setIsConnected(false);
-    });
-
-    socket.on("reconnect", () => {
-      setIsConnected(true);
-      /* Re-join personal room after reconnection */
-      socket.emit("user_online", userId);
-    });
+    socket.on("connect", announceOnline);
+    socket.on("reconnect", announceOnline);
+    socket.on("disconnect", markDisconnected);
+    socket.on("connect_error", markDisconnected);
 
     return () => {
+      socket.off("connect", announceOnline);
+      socket.off("reconnect", announceOnline);
+      socket.off("disconnect", markDisconnected);
+      socket.off("connect_error", markDisconnected);
       socket.disconnect();
-      socketRef.current = null;
-      setIsConnected(false);
+      if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [isAuthenticated, userId]); // Only runs when login state or user ID changes
+  }, [isAuthenticated, userId]);
 
-  /*
-    emit/on/off helpers now guard against null socketRef.current.
-    Using useCallback so these functions have stable references and don't
-    cause re-renders when passed as props to child components.
-  */
   const emit = useCallback((event, data) => {
-    if (socketRef.current?.connected) {
-      socketRef.current.emit(event, data);
-    } else {
-      console.warn(`[Socket] Cannot emit "${event}" — socket not connected`);
-    }
+    socketRef.current?.emit(event, data);
   }, []);
 
   const on = useCallback((event, callback) => {
-    if (socketRef.current) {
-      socketRef.current.on(event, callback);
-    }
+    socketRef.current?.on(event, callback);
   }, []);
 
   const off = useCallback((event, callback) => {
-    if (socketRef.current) {
-      socketRef.current.off(event, callback);
-    }
+    socketRef.current?.off(event, callback);
   }, []);
 
-  const contextValue = {
-    isConnected,
-    emit,
-    on,
-    off,
-  };
-
   return (
-    <SocketContext.Provider value={contextValue}>
+    <SocketContext.Provider value={{ isConnected, emit, on, off }}>
       {children}
     </SocketContext.Provider>
   );

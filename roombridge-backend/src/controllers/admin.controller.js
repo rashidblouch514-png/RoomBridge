@@ -5,13 +5,13 @@ const Message = require("../models/Message.model");
 const Report = require("../models/Report.model");
 const ContactMessage = require("../models/ContactMessage.model");
 const Preference = require("../models/Preference.model");
-const { deleteFromCloudinary } = require("../config/cloudinary");
+const { removeImage } = require("../utils/imageStorage");
 const {
   successResponse,
   errorResponse,
   paginatedResponse,
 } = require("../utils/apiResponse");
-const { sendEmail } = require("../utils/sendEmail");
+const { sendEmail, listingRejectedEmail, listingDeactivatedEmail } = require("../utils/sendEmail");
 
 /* ── Fire-and-forget email helper ────────────────────────── */
 const sendEmailSafe = (opts, label = "admin email") =>
@@ -343,16 +343,22 @@ const deleteUser = async (req, res, next) => {
     if (user.role === "admin")
       return errorResponse(res, 403, "Cannot delete admin accounts.");
 
-    /* ── Collect all Cloudinary photo IDs to delete ─────── */
+    /* ── Collect local image keys before deleting records ─ */
     const userListings = await Listing.find({ owner: user._id }).select(
       "_id photos",
     );
+    const userMessages = await Message.find({
+      $or: [{ sender: user._id }, { receiver: user._id }],
+    }).select("image");
     const photoIds = [];
     userListings.forEach((l) =>
       l.photos?.forEach((p) => p.public_id && photoIds.push(p.public_id)),
     );
     if (user.profilePhoto?.public_id)
       photoIds.push(user.profilePhoto.public_id);
+    userMessages.forEach(
+      (message) => message.image?.public_id && photoIds.push(message.image.public_id),
+    );
 
     const listingIds = userListings.map((l) => l._id);
 
@@ -373,8 +379,12 @@ const deleteUser = async (req, res, next) => {
 
     /* Cascade delete everything in parallel */
     await Promise.all([
-      /* Cloudinary photos (non-fatal — use allSettled) */
-      ...photoIds.map((pid) => deleteFromCloudinary(pid).catch(() => {})),
+      /* Local images (non-fatal) */
+      ...photoIds.map((publicId) =>
+        removeImage(publicId).catch((err) => {
+          console.error("[Images] Failed to remove user image:", err.message);
+        }),
+      ),
       /* Data records */
       Listing.deleteMany({ owner: user._id }),
       Booking.deleteMany({ $or: [{ seeker: user._id }, { owner: user._id }] }),
@@ -480,47 +490,16 @@ const updateListingStatus = async (req, res, next) => {
 
     /* ── Send notification email to listing owner ────────── */
     if (listing.owner?.email && prevStatus !== status) {
-      const CLIENT = process.env.CLIENT_URL || "http://localhost:5173";
-      const listingLink = `${CLIENT}/listings/${listing._id}`;
-      const dashboardLink = `${CLIENT}/owner/listings`;
-
-      if (status === "active") {
-        /* was missing .catch() — sendEmail now throws.
-           Using sendEmailSafe wrapper. */
-        sendEmailSafe(
-          {
-            to: listing.owner.email,
-            subject: `✅ Listing Approved — "${listing.title}"`,
-            html: `
-            <div style="font-family:Inter,Arial,sans-serif;color:#374151;">
-              <h2 style="color:#10b981;">Your Listing is Live! 🎉</h2>
-              <p>Hi <strong>${listing.owner.name}</strong>,</p>
-              <p>Your listing <strong>"${listing.title}"</strong> has been reviewed and <strong>approved</strong>. It is now live on RoomBridge and visible to seekers.</p>
-              <div style="text-align:center;margin:24px 0;">
-                <a href="${listingLink}" style="background:#1A3A5C;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">View Your Listing</a>
-              </div>
-            </div>`,
-          },
-          `approval to ${listing.owner.email}`,
-        );
-      } else if (status === "rejected") {
+      if (status === "rejected") {
         sendEmailSafe(
           {
             to: listing.owner.email,
             subject: `❌ Listing Declined — "${listing.title}"`,
-            html: `
-            <div style="font-family:Inter,Arial,sans-serif;color:#374151;">
-              <h2 style="color:#ef4444;">Listing Review Update</h2>
-              <p>Hi <strong>${listing.owner.name}</strong>,</p>
-              <p>Your listing <strong>"${listing.title}"</strong> was reviewed but could not be approved.</p>
-              <div style="background:#fef2f2;border:1px solid #ef4444;border-radius:8px;padding:16px;margin:16px 0;">
-                <strong>Reason:</strong> ${listing.rejectionReason}
-              </div>
-              <p>Please update your listing and resubmit for review.</p>
-              <div style="text-align:center;margin:24px 0;">
-                <a href="${dashboardLink}" style="background:#1A3A5C;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">Edit Your Listings</a>
-              </div>
-            </div>`,
+            html: listingRejectedEmail(
+              listing.owner.name,
+              listing.title,
+              listing.rejectionReason
+            ),
           },
           `rejection to ${listing.owner.email}`,
         );
@@ -529,13 +508,10 @@ const updateListingStatus = async (req, res, next) => {
           {
             to: listing.owner.email,
             subject: `Listing Deactivated — "${listing.title}"`,
-            html: `
-            <div style="font-family:Inter,Arial,sans-serif;color:#374151;">
-              <h2 style="color:#f59e0b;">Listing Deactivated</h2>
-              <p>Hi <strong>${listing.owner.name}</strong>,</p>
-              <p>Your listing <strong>"${listing.title}"</strong> has been deactivated by an admin and is no longer visible to seekers.</p>
-              <p>If you believe this is in error, please contact support.</p>
-            </div>`,
+            html: listingDeactivatedEmail(
+              listing.owner.name,
+              listing.title
+            ),
           },
           `deactivation to ${listing.owner.email}`,
         );
@@ -562,13 +538,6 @@ const deleteListingAdmin = async (req, res, next) => {
     );
     if (!listing) return errorResponse(res, 404, "Listing not found.");
 
-    /* Delete photos from Cloudinary (non-fatal) */
-    if (listing.photos?.length > 0) {
-      await Promise.allSettled(
-        listing.photos.map((p) => deleteFromCloudinary(p.public_id)),
-      );
-    }
-
     /* Cancel active bookings instead of hard-deleting.
        This preserves booking history and lets seekers know the listing was removed. */
     await Booking.updateMany(
@@ -589,6 +558,17 @@ const deleteListingAdmin = async (req, res, next) => {
 
     /* Delete the listing document */
     await listing.deleteOne();
+
+    if (listing.photos?.length > 0) {
+      const results = await Promise.allSettled(
+        listing.photos.map((photo) => removeImage(photo.public_id)),
+      );
+      results.forEach((result) => {
+        if (result.status === "rejected") {
+          console.error("[Images] Failed to remove listing photo:", result.reason.message);
+        }
+      });
+    }
 
     return successResponse(res, 200, "Listing deleted successfully.");
   } catch (err) {
@@ -620,7 +600,7 @@ const getAllReports = async (req, res, next) => {
         .populate("reportedUser", "name email profilePhoto")
         .populate({
           path: "reportedListing",
-          select: "title city rent status owner",
+          select: "title city rent status owner photos",
           populate: { path: "owner", select: "name email" },
         })
         .populate("resolvedBy", "name email")

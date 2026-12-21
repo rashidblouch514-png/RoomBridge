@@ -4,7 +4,8 @@ const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
+const { UPLOADS_DIR } = require("./utils/imageStorage");
 
 /* ── Route imports ─────────────────────────────────────── */
 const authRoutes = require("./routes/auth.routes");
@@ -35,7 +36,6 @@ app.use(
         imgSrc: [
           "'self'",
           "data:",
-          "https://res.cloudinary.com",
           "https://images.unsplash.com",
         ],
         scriptSrc: ["'self'"],
@@ -67,6 +67,18 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 app.use(cookieParser());
+
+/* Serve locally stored listing, profile, and chat images. */
+app.use(
+  "/uploads",
+  express.static(UPLOADS_DIR, {
+    dotfiles: "deny",
+    index: false,
+    setHeaders: (res) => {
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    },
+  }),
+);
 
 /* ── NoSQL injection sanitizer ─────────────────────────── */
 app.use((req, _res, next) => {

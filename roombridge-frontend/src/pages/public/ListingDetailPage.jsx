@@ -766,25 +766,6 @@ const ListingDetailPage = () => {
               {/* Booking form — now connected to real API */}
               <BookingForm listing={listing} />
 
-              <div className="border-t border-border mt-4 pt-4 space-y-2">
-                {/* Message owner */}
-                <Link
-                  to={
-                    isAuthenticated
-                      ? `/seeker/messages?owner=${listing.owner?._id || ""}&listing=${listing._id || id || ""}`
-                      : "/login"
-                  }
-                  state={
-                    !isAuthenticated ? { from: `/listings/${id}` } : undefined
-                  }
-                  className="w-full flex items-center justify-center gap-2
-                             text-sm font-medium text-primary border border-primary
-                             py-2.5 rounded-btn hover:bg-primary hover:text-white
-                             transition-all duration-200"
-                >
-                  <RiMessage3Line /> Message Owner
-                </Link>
-              </div>
             </div>
 
             {/* Owner card */}

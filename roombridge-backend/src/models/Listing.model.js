@@ -38,7 +38,7 @@ const photoSchema = new mongoose.Schema(
     url: { type: String, required: [true, "Photo URL is required"] },
     public_id: {
       type: String,
-      required: [true, "Cloudinary public_id is required"],
+      required: [true, "Image storage key is required"],
     },
   },
   { _id: false },

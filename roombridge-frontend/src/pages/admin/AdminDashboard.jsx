@@ -8,7 +8,6 @@ import toast from "react-hot-toast";
 import {
   RiDashboardLine,
   RiUserLine,
-  RiHome4Line,
   RiCalendarCheckLine,
   RiFlagLine,
   RiLogoutBoxLine,
@@ -57,172 +56,10 @@ const StatCard = ({ icon: Icon, label, value, sub, color, to }) => {
   return <div className={baseClass}>{content}</div>;
 };
 
-/* ── Growth chart card (line + area + trend) ───────────────── */
-const GrowthChartCard = ({ title, data = [], tone = "primary" }) => {
-  const normalized = data.map((d, i) => ({
-    label: d?.label || `M${i + 1}`,
-    count: Number(d?.count || 0),
-  }));
-
-  const max = Math.max(...normalized.map((d) => d.count), 1);
-  const first = normalized[0]?.count || 0;
-  const last = normalized[normalized.length - 1]?.count || 0;
-  const trendRaw = first > 0 ? ((last - first) / first) * 100 : last > 0 ? 100 : 0;
-  const trend = Number(trendRaw.toFixed(1));
-  const isUp = trend >= 0;
-
-  const colorByTone = {
-    primary: {
-      line: "#1A3A5C",
-      fill: "rgba(26,58,92,0.18)",
-      chip: "bg-primary/10 text-primary border-primary/20",
-      dot: "#1A3A5C",
-    },
-    secondary: {
-      line: "#2C5F8A",
-      fill: "rgba(44,95,138,0.18)",
-      chip: "bg-secondary/10 text-secondary border-secondary/20",
-      dot: "#2C5F8A",
-    },
-  };
-
-  const palette = colorByTone[tone] || colorByTone.primary;
-  const graphW = 420;
-  const graphH = 136;
-  const topPad = 16;
-  const bottomPad = 24;
-
-  const points = normalized.map((d, i) => {
-    const x = normalized.length > 1 ? (i / (normalized.length - 1)) * graphW : graphW / 2;
-    const usableH = graphH - topPad - bottomPad;
-    const y = topPad + (1 - d.count / max) * usableH;
-    return { ...d, x, y };
-  });
-
-  const linePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
-  const areaPath = points.length
-    ? `M ${points[0].x} ${graphH - bottomPad} L ${points.map((p) => `${p.x} ${p.y}`).join(" L ")} L ${points[points.length - 1].x} ${graphH - bottomPad} Z`
-    : "";
-
-  const gradId = `growth-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-
-  return (
-    <div className="bg-white rounded-card border border-border shadow-card p-3 sm:p-5">
-      <div className="flex items-center justify-between gap-2 sm:gap-3 mb-4">
-        <h3 className="font-semibold text-primary text-sm sm:text-base">{title}</h3>
-        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${palette.chip}`}>
-          {isUp ? "+" : ""}
-          {trend}%
-        </span>
-      </div>
-
-      {points.length === 0 ? (
-        <p className="text-sm text-text-secondary py-8 text-center">
-          No growth data available.
-        </p>
-      ) : (
-        <>
-          <div className="rounded-xl border border-border bg-background/50 p-3">
-            <svg
-              viewBox={`0 0 ${graphW} ${graphH}`}
-              className="w-full h-28 sm:h-36"
-              role="img"
-              aria-label={title}
-            >
-              <defs>
-                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={palette.fill} />
-                  <stop offset="100%" stopColor="rgba(255,255,255,0)" />
-                </linearGradient>
-              </defs>
-
-              {[0.25, 0.5, 0.75].map((r) => (
-                <line
-                  key={r}
-                  x1="0"
-                  x2={graphW}
-                  y1={topPad + r * (graphH - topPad - bottomPad)}
-                  y2={topPad + r * (graphH - topPad - bottomPad)}
-                  stroke="#e5e7eb"
-                  strokeDasharray="4 4"
-                />
-              ))}
-
-              <path d={areaPath} fill={`url(#${gradId})`} />
-              <polyline
-                points={linePoints}
-                fill="none"
-                stroke={palette.line}
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {points.map((p) => (
-                <circle
-                  key={`${p.label}-${p.count}`}
-                  cx={p.x}
-                  cy={p.y}
-                  r="3.8"
-                  fill={palette.dot}
-                  stroke="#fff"
-                  strokeWidth="2"
-                />
-              ))}
-            </svg>
-          </div>
-
-          <div className="flex justify-between mt-2 text-[10px] text-text-secondary">
-            {normalized.map((d, i) => (
-              <span key={`${d.label}-${i}`} className="truncate max-w-10" title={d.label}>
-                {d.label.slice(0, 3)}
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-3">
-            <p className="text-[11px] font-semibold text-text-secondary uppercase tracking-wide mb-2">
-              Monthly Results
-            </p>
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-              {normalized.map((d, i) => (
-                <div
-                  key={`monthly-${d.label}-${i}`}
-                  className="bg-background rounded-lg p-2 border border-border flex items-center justify-between"
-                >
-                  <span className="text-[11px] text-text-secondary truncate" title={d.label}>
-                    {d.label}
-                  </span>
-                  <span className="text-xs font-bold text-primary">{d.count}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs">
-            <div className="bg-background rounded-lg p-2 border border-border">
-              <p className="text-text-secondary">Current</p>
-              <p className="font-bold text-primary text-sm">{last}</p>
-            </div>
-            <div className="bg-background rounded-lg p-2 border border-border">
-              <p className="text-text-secondary">Peak</p>
-              <p className="font-bold text-primary text-sm">{max}</p>
-            </div>
-            <div className="bg-background rounded-lg p-2 border border-border">
-              <p className="text-text-secondary">Start</p>
-              <p className="font-bold text-primary text-sm">{first}</p>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
 
 const NAV = [
   { to: "/admin/dashboard", icon: RiDashboardLine, label: "Dashboard" },
   { to: "/admin/users", icon: RiGroupLine, label: "Manage Users" },
-  { to: "/admin/listings", icon: RiHome4Line, label: "Manage Listings" },
   { to: "/admin/bookings", icon: RiCalendarCheckLine, label: "Bookings" },
   { to: "/admin/messages", icon: RiMessageLine, label: "Messages" },
   {
@@ -446,7 +283,7 @@ const AdminDashboard = () => {
                     to="/admin/users?role=seeker"
                   />
                   <StatCard
-                    icon={RiHome4Line}
+                    icon={RiUserLine}
                     label="Owners"
                     value={stats.users?.owners}
                     color="bg-accent"
@@ -463,50 +300,6 @@ const AdminDashboard = () => {
                 </div>
               </section>
 
-              {/* ── Listings row ────────────────────────── */}
-              <section className="mb-6 sm:mb-8">
-                <h2 className="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-3">
-                  Listings
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 sm:gap-3.5">
-                  <StatCard
-                    icon={RiHome4Line}
-                    label="Total"
-                    value={stats.listings?.total}
-                    color="bg-primary"
-                    to="/admin/listings"
-                  />
-                  <StatCard
-                    icon={RiHome4Line}
-                    label="Active"
-                    value={stats.listings?.active}
-                    color="bg-success"
-                    to="/admin/listings?status=active"
-                  />
-                  <StatCard
-                    icon={RiHome4Line}
-                    label="Pending"
-                    value={stats.listings?.pending}
-                    color="bg-warning"
-                    to="/admin/listings?status=pending"
-                    sub="Need review"
-                  />
-                  <StatCard
-                    icon={RiHome4Line}
-                    label="Rejected"
-                    value={stats.listings?.rejected}
-                    color="bg-error"
-                    to="/admin/listings?status=rejected"
-                  />
-                  <StatCard
-                    icon={RiHome4Line}
-                    label="Inactive"
-                    value={stats.listings?.inactive}
-                    color="bg-border text-text-secondary"
-                    to="/admin/listings?status=inactive"
-                  />
-                </div>
-              </section>
 
               {/* ── Bookings + Reports row ───────────────── */}
               <section className="mb-6 sm:mb-8">
@@ -561,21 +354,7 @@ const AdminDashboard = () => {
                 </div>
               </section>
 
-              {/* ── Growth charts ─────────────────────── */}
-              {stats.growth && (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-5">
-                  <GrowthChartCard
-                    title="User Growth (6 months)"
-                    data={stats.growth.monthlyUsers || []}
-                    tone="primary"
-                  />
-                  <GrowthChartCard
-                    title="Listing Growth (6 months)"
-                    data={stats.growth.monthlyListings || []}
-                    tone="secondary"
-                  />
-                </div>
-              )}
+
             </div>
           )}
         </main>
